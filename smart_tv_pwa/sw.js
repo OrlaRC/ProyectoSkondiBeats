@@ -1,4 +1,4 @@
-const CACHE_NAME = 'skondit-tv-v20';
+const CACHE_NAME = 'skondit-tv-v21';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -30,8 +30,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
 
-  // Network First para datos de la API (Supabase)
-  if (url.origin.includes('supabase.co')) {
+  // Network First para datos de la API de SkonditBeats y archivos de Supabase Storage
+  if (url.pathname.includes('/api/skondit/') || url.origin.includes('supabase.co')) {
     e.respondWith(
       fetch(e.request)
         .then((res) => {

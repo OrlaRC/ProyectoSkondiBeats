@@ -43,35 +43,16 @@ const localBeats = [
 
 class CatalogService {
   static Future<List<Beat>> fetchBeats() async {
-    if (!Env.configured) return localBeats;
+    if (!Env.configured || Env.userId.isEmpty) return localBeats;
     try {
-      final uri = Uri.parse(
-        '${Env.supabaseUrl}/rest/v1/orders'
-        '?select=order_items(beat_id,beats(id,nombre,genero,bpm,precio,audio_url,imagen_url))'
-        '&user_id=eq.${Env.userId}&status=eq.COMPLETADO',
-      );
-      final res = await http.get(
-        uri,
-        headers: {
-          'apikey': Env.supabaseKey,
-          'Authorization': 'Bearer ${Env.supabaseKey}',
-        },
-      ).timeout(const Duration(seconds: 5));
+      // Beats comprados del usuario (la API ya los devuelve sin repetir).
+      final res = await http
+          .get(Uri.parse('${Env.apiUrl}/skondit/biblioteca/${Env.userId}'), headers: Env.headers)
+          .timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) return localBeats;
 
-      final data = jsonDecode(res.body) as List;
-      final beats = <Beat>[];
-      final seen = <String>{};
-      for (final order in data) {
-        final items = (order as Map<String, dynamic>)['order_items'];
-        if (items is! List) continue;
-        for (final item in items) {
-          final bm = (item as Map<String, dynamic>)['beats'];
-          if (bm is! Map<String, dynamic>) continue;
-          final beat = Beat.fromRemote(bm);
-          if (seen.add(beat.id)) beats.add(beat);
-        }
-      }
+      final data = (jsonDecode(res.body) as Map<String, dynamic>)['beats'] as List? ?? [];
+      final beats = [for (final b in data) Beat.fromRemote(b as Map<String, dynamic>)];
       return beats.isEmpty ? localBeats : beats;
     } catch (_) {
       return localBeats;

@@ -1,6 +1,8 @@
 const CFG = window.SKONDIT_CONFIG || {};
-const SUPABASE_URL = CFG.SUPABASE_URL || '';
-const SUPABASE_ANON_KEY = CFG.SUPABASE_ANON_KEY || '';
+// La TV ya no habla con Supabase: usa la API de SkonditBeats (datos en Neon) con
+// la clave de dispositivo (SKONDIT_DEVICE_KEY en la API).
+const API_URL = (CFG.API_URL || '').replace(/\/$/, '');
+const SKONDIT_KEY = CFG.SKONDIT_KEY || '';
 const USER_ID = CFG.USER_ID || '';
 
 const LOCAL_COVERS = {
@@ -15,37 +17,23 @@ const LOCAL_BEATS = [
 ];
 
 async function fetchBeats() {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !USER_ID) return LOCAL_BEATS;
+  if (!API_URL || !SKONDIT_KEY || !USER_ID) return LOCAL_BEATS;
   try {
-    const url = `${SUPABASE_URL}/rest/v1/orders` +
-      `?select=order_items(beat_id,beats(id,nombre,genero,bpm,precio,audio_url,imagen_url))` +
-      `&user_id=eq.${USER_ID}&status=eq.COMPLETADO`;
-    const res = await fetch(url, {
-      headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': `Bearer ${SUPABASE_ANON_KEY}` }
+    // Beats comprados del usuario (la API ya los devuelve sin repetir).
+    const res = await fetch(`${API_URL}/skondit/biblioteca/${encodeURIComponent(USER_ID)}`, {
+      headers: { 'X-Skondit-Key': SKONDIT_KEY },
     });
     if (!res.ok) return LOCAL_BEATS;
     const data = await res.json();
-    if (!Array.isArray(data) || data.length === 0) return LOCAL_BEATS;
-
-    const beats = [];
-    const seen = new Set();
-    data.forEach((order) => {
-      (order.order_items || []).forEach((item) => {
-        const b = item.beats;
-        if (!b) return;
-        if (seen.has(b.id)) return;
-        seen.add(b.id);
-        beats.push({
-          id: b.id,
-          name: b.nombre,
-          genre: b.genero,
-          bpm: b.bpm,
-          price: Number(b.precio),
-          cover_url: b.imagen_url || LOCAL_COVERS[b.nombre] || null,
-          audio: b.audio_url || 'audio/night_city.wav',
-        });
-      });
-    });
+    const beats = (data.beats || []).map((b) => ({
+      id: b.id,
+      name: b.nombre,
+      genre: b.genero,
+      bpm: b.bpm,
+      price: Number(b.precio),
+      cover_url: b.imagen_url || LOCAL_COVERS[b.nombre] || null,
+      audio: b.audio_url || 'audio/night_city.wav',
+    }));
     return beats.length > 0 ? beats : LOCAL_BEATS;
   } catch (e) {
     return LOCAL_BEATS;

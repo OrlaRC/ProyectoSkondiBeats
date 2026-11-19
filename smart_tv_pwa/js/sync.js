@@ -1,11 +1,11 @@
 // Sincronización teléfono → TV (P3.3).
-// El teléfono publica su beat actual + posición en la tabla `now_playing`
-// de Supabase; la TV la consulta cada 2s y la sigue (si el toggle está ON).
+// El teléfono publica su beat actual + posición en la API (PUT /skondit/now-playing);
+// la TV la consulta cada 2s y la sigue (si el toggle está ON).
 // Si el toggle está OFF, la TV opera independiente.
 
 const SYNC_CFG = window.SKONDIT_CONFIG || {};
-const SYNC_URL = SYNC_CFG.SUPABASE_URL || '';
-const SYNC_KEY = SYNC_CFG.SUPABASE_ANON_KEY || '';
+const SYNC_URL = (SYNC_CFG.API_URL || '').replace(/\/$/, '');
+const SYNC_KEY = SYNC_CFG.SKONDIT_KEY || '';
 
 let tvSync = localStorage.getItem('tvSync') !== 'off'; // default ON
 let tvSynced = false;
@@ -87,14 +87,10 @@ function toggleSync() {
 async function syncPoll() {
   if (!tvSync || !SYNC_URL || !SYNC_KEY) return;
   try {
-    const res = await fetch(
-      `${SYNC_URL}/rest/v1/now_playing?select=beat_id,beat_name,genre,bpm,position_sec,duration_sec,playing,target,updated_at&id=eq.1&limit=1`,
-      { headers: { apikey: SYNC_KEY, Authorization: 'Bearer ' + SYNC_KEY } },
-    );
+    const res = await fetch(`${SYNC_URL}/skondit/now-playing`, { headers: { 'X-Skondit-Key': SYNC_KEY } });
     if (!res.ok) return;
-    const rows = await res.json();
-    if (!Array.isArray(rows) || rows.length === 0) return;
-    const p = rows[0];
+    const p = (await res.json()).nowPlaying;
+    if (!p) return;
     if (p.updated_at && syncLast === p.updated_at) return;
     syncLast = p.updated_at || Date.now();
     tvSynced = true;

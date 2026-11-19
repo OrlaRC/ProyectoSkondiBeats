@@ -4,7 +4,7 @@ Plataforma de venta de instrumentales musicales (Rap, Trap, Drill) con ecosistem
 
 ## Estructura del proyecto
 - `wearable_app/` — Wear OS: simula sensores de reproducción y envía datos por BLE NOTIFY (GATT server con `ble_peripheral`)
-- `phone_app/` — Flutter: recibe datos BLE del wearable, reproductor de instrumentales y catálogo (Supabase)
+- `phone_app/` — Flutter: recibe datos BLE del wearable, reproductor de instrumentales y catálogo (API de SkonditBeats)
 - `smart_tv_pwa/` — PWA Smart TV: biblioteca de beats, navegación D-pad y reproductor
 - `docs/` — Documentación de seguridad, pruebas y configuración
 
@@ -29,18 +29,22 @@ Presiona el botón Play (círculo amarillo) en el reloj → el status debe leer 
 ```bash
 cd phone_app
 flutter pub get
-# Configuración previa: crear smart_tv_pwa/js/config.js (ver sección Credenciales)
-# y crear la tabla now_playing en Supabase (docs/now_playing_table.sql)
+# API_URL es opcional (por omisión, la API de producción en Vercel).
+# SKONDIT_KEY = el valor de SKONDIT_DEVICE_KEY configurado en la API.
 flutter run -d emulator-5554 \
-  --dart-define=SUPABASE_URL=https://TU-PROYECTO.supabase.co \
-  --dart-define=SUPABASE_KEY=sb_publishable_TU_KEY \
+  --dart-define=API_URL=https://skonditbeats-backend.vercel.app/api \
+  --dart-define=SKONDIT_KEY=tu-clave-de-dispositivo \
   --dart-define=USER_ID=tu-user-uuid
 ```
 Escanea automáticamente al abrir. Pestañas: Monitor (datos BLE + alertas), Catálogo, Reproductor (reproduce los instrumentales).
 
 ## Credenciales (nunca en el repositorio)
-- PWA: `cp js/config.example.js js/config.js` y llenar credenciales reales (`config.js` está en `.gitignore`).
-- Phone: las credenciales se inyectan con `--dart-define` (no están en el código); si no se pasan, la app usa datos locales.
+Desde noviembre de 2026 las apps ya no se conectan a Supabase: usan la API de SkonditBeats
+(`/api/skondit/...`, datos en Neon PostgreSQL) con una **clave de dispositivo**
+(`SKONDIT_DEVICE_KEY` en la API) que solo permite leer la biblioteca de un usuario y
+publicar/leer lo que suena.
+- PWA: `cp js/config.example.js js/config.js` y llenar `API_URL`, `SKONDIT_KEY` y `USER_ID` (`config.js` está en `.gitignore`).
+- Phone: se inyectan con `--dart-define` (no están en el código); si no se pasan, la app usa datos locales.
 
 ### 4. smart_tv_pwa
 ```bash
@@ -51,8 +55,8 @@ Abrir `http://localhost:8080` en Chrome → DevTools → Device Mode → 1920x10
 Flechas: mover foco · Enter: reproducir · Espacio: play/pausa · N: siguiente · Clic: vista Reproductor.
 
 ## Sincronización teléfono → TV (P3.3)
-1. Crear la tabla `now_playing` en Supabase (SQL Editor) con `docs/now_playing_table.sql`.
-2. Correr el teléfono con `--dart-define` (ver paso 3). Al reproducir un beat, el teléfono publica beat + posición en `now_playing`.
+1. La tabla `now_playing` ya existe en la base de la API (Neon); no hay que crear nada.
+2. Correr el teléfono con `--dart-define` (ver paso 3). Al reproducir un beat, el teléfono publica beat + posición con `PUT /api/skondit/now-playing`.
 3. En la TV, el botón **Sync: ON** (header) sigue al teléfono: cambia de beat y muestra el mismo temporizador en <2s. Con **Sync: OFF**, la TV es independiente. Si la TV está cerrada, el teléfono reproduce solo.
 
 ## Conexión BLE entre emuladores
