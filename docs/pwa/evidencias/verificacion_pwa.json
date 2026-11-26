@@ -1,0 +1,164 @@
+{
+  "fecha": "2026-11-26T04:57:26.885Z",
+  "pruebas": [
+    {
+      "id": "PWA-01",
+      "nombre": "El manifiesto se lee sin errores",
+      "resultado": "PASA",
+      "detalle": {
+        "url": "http://localhost:5500/manifest.webmanifest",
+        "errores": []
+      }
+    },
+    {
+      "id": "PWA-02",
+      "nombre": "El service worker se registra y controla la página",
+      "resultado": "PASA"
+    },
+    {
+      "id": "PWA-03",
+      "nombre": "Chrome la considera instalable (sin errores de instalabilidad)",
+      "resultado": "PASA",
+      "detalle": []
+    },
+    {
+      "id": "PWA-04",
+      "nombre": "El app shell queda precargado en la caché",
+      "resultado": "PASA",
+      "detalle": {
+        "caches": [
+          "sktv-shell-v3.0.0"
+        ],
+        "archivos": 17
+      }
+    },
+    {
+      "id": "TV-01",
+      "nombre": "La TV sin vincular muestra QR y código de 6 dígitos",
+      "resultado": "PASA",
+      "detalle": {
+        "codigo": "169327"
+      }
+    },
+    {
+      "id": "TV-02",
+      "nombre": "Al vincular desde el teléfono, la TV muestra la biblioteca de la cuenta",
+      "resultado": "PASA",
+      "detalle": {
+        "status": 200,
+        "beats": 5
+      }
+    },
+    {
+      "id": "TV-03",
+      "nombre": "\"Reproducir en la TV\": la TV toma el beat en el segundo indicado",
+      "resultado": "PASA",
+      "detalle": {
+        "beat": "Chill LoFi",
+        "segundo": 21,
+        "volumen": 0.8
+      }
+    },
+    {
+      "id": "TV-04",
+      "nombre": "La TV reporta su posición real al teléfono",
+      "resultado": "PASA",
+      "detalle": {
+        "tv_position_sec": 24,
+        "tv_playing": true
+      }
+    },
+    {
+      "id": "TV-05",
+      "nombre": "Pausa desde el teléfono",
+      "resultado": "PASA"
+    },
+    {
+      "id": "TV-06",
+      "nombre": "Espejo: suena en el teléfono y la TV lo muestra sin reproducir audio",
+      "resultado": "PASA",
+      "detalle": {
+        "texto": "SONANDO EN EL TELÉFONO"
+      }
+    },
+    {
+      "id": "RESP-tv",
+      "nombre": "Sin desborde horizontal en 1920×1080",
+      "resultado": "PASA",
+      "detalle": {
+        "columnas": 4,
+        "menu_inferior": false
+      }
+    },
+    {
+      "id": "RESP-pc",
+      "nombre": "Sin desborde horizontal en 1366×768",
+      "resultado": "PASA",
+      "detalle": {
+        "columnas": 3,
+        "menu_inferior": false
+      }
+    },
+    {
+      "id": "RESP-tablet",
+      "nombre": "Sin desborde horizontal en 1024×768",
+      "resultado": "PASA",
+      "detalle": {
+        "columnas": 3,
+        "menu_inferior": false
+      }
+    },
+    {
+      "id": "RESP-movil",
+      "nombre": "Sin desborde horizontal en 390×844",
+      "resultado": "PASA",
+      "detalle": {
+        "columnas": 2,
+        "menu_inferior": true
+      }
+    },
+    {
+      "id": "RESP-movil-horizontal",
+      "nombre": "Sin desborde horizontal en 844×390",
+      "resultado": "PASA",
+      "detalle": {
+        "columnas": 2,
+        "menu_inferior": false
+      }
+    },
+    {
+      "id": "OFF-01",
+      "nombre": "El audio de la biblioteca se guarda para escuchar sin conexión",
+      "resultado": "PASA",
+      "detalle": {
+        "guardados": 5,
+        "estado": "Listo: 5 beat(s) disponibles sin conexión."
+      }
+    },
+    {
+      "id": "OFF-02",
+      "nombre": "Sin red, la app abre desde la caché con la biblioteca guardada",
+      "resultado": "PASA",
+      "detalle": {
+        "beats": 5,
+        "banner": true,
+        "pie": "5 beats · guardados en este dispositivo"
+      }
+    },
+    {
+      "id": "OFF-03",
+      "nombre": "Sin red, un beat guardado se reproduce (respuesta 206 desde la caché)",
+      "resultado": "PASA",
+      "detalle": {
+        "segundo": "0.6"
+      }
+    },
+    {
+      "id": "JS-01",
+      "nombre": "Sin errores de JavaScript durante la prueba",
+      "resultado": "PASA",
+      "detalle": []
+    }
+  ],
+  "resumen": "19/19 pasan"
+}

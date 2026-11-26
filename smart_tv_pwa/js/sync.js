@@ -1,182 +1,128 @@
-// Sincronización teléfono → TV (P3.3).
-// El teléfono publica su beat actual + posición en la API (PUT /skondit/now-playing);
-// la TV la consulta cada 2s y la sigue (si el toggle está ON).
-// Si el toggle está OFF, la TV opera independiente.
+// Sincronización teléfono → TV con la cuenta vinculada (GET /api/tv/reproduccion).
+//
+// El teléfono manda órdenes; cada orden sube el número `comando`. La TV consulta cada
+// 2 s y solo actúa cuando el comando cambia, así un control local de la TV (elegir
+// otro beat con el control remoto) no se pisa con una orden vieja.
+//   destino 'tv'  → la TV reproduce el audio en el segundo indicado y reporta su
+//                   posición cada 5 s (POST /reproduccion/reporte).
+//   destino 'app' → suena en el teléfono: la TV muestra el beat y el avance
+//                   ("espejo") sin reproducir audio, para no sonar doble.
 
-const SYNC_CFG = window.SKONDIT_CONFIG || {};
-const SYNC_URL = (SYNC_CFG.API_URL || '').replace(/\/$/, '');
-const SYNC_KEY = SYNC_CFG.SKONDIT_KEY || '';
+let ultimoComando = null;
+let estadoEspejo = null;
+let relojEspejo = null;
+let sondeoSync = null;
+let reporteSync = null;
+let fallosSync = 0;
 
-let tvSync = localStorage.getItem('tvSync') !== 'off'; // default ON
-let tvSynced = false;
-let syncLast = null;
-
-// Reloj interpolado: entre actualización y actualización del teléfono (cada ~2s),
-// la TV avanza la posición con su propio reloj para que el conteo sea fluido.
-let syncBasePos = 0;
-let syncBaseTime = 0;
-let syncPlaying = false;
-let syncDur = 0;
-let syncClockTimer = null;
-
-// Posición más alta ya mostrada (monótona): evita que la barra "se regrese" un
-// poco cada vez que el teléfono publica un nuevo snapshot entero.
-let syncShownPos = 0;
-// Nombre del beat que se está sincronizando; si cambia, el contador se reinicia.
-let syncBeat = '';
-
-function stopSyncClock() {
-  if (syncClockTimer) { clearInterval(syncClockTimer); syncClockTimer = null; }
+function iniciarSync() {
+  detenerSync();
+  sondeoSync = setInterval(sincronizar, 2000);
+  reporteSync = setInterval(reportar, 5000);
+  sincronizar();
 }
 
-function startSyncClock() {
-  if (syncClockTimer) return;
-  syncClockTimer = setInterval(() => {
-    if (!tvSynced || !syncPlaying) return;
-    const next = syncBasePos + (Date.now() - syncBaseTime) / 1000;
-    if (next > syncShownPos) syncShownPos = next;
-    const pos = syncShownPos;
-    if (typeof setTimeText === 'function') {
-      setTimeText(fmtTime(pos) + ' / ' + fmtTime(syncDur));
-    }
-    if (typeof setProgress === 'function') {
-      const pct = syncDur > 0 ? (pos / syncDur) * 100 : 0;
-      setProgress(Math.min(100, Math.max(0, pct)));
-    }
-  }, 200);
+function detenerSync() {
+  clearInterval(sondeoSync);
+  clearInterval(reporteSync);
+  clearInterval(relojEspejo);
+  sondeoSync = reporteSync = relojEspejo = null;
+  ultimoComando = null;
 }
 
-/// Rompe la sincronización para que el audio local de la TV tome el control
-/// (p.ej. al reproducir un beat directamente en la TV).
-function resetTvSync() {
-  tvSynced = false;
-  syncShownPos = 0;
-  syncBasePos = 0;
-  syncBaseTime = 0;
-  syncPlaying = false;
-  syncBeat = '';
-  stopSyncClock();
-}
-
-function fmtTime(sec) {
-  const s = Math.max(0, Math.floor(sec || 0));
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-}
-
-function setSyncUI() {
-  const b = document.getElementById('sync-toggle');
-  if (b) {
-    b.textContent = 'Sync: ' + (tvSync ? 'ON' : 'OFF');
-    b.classList.toggle('on', tvSync);
-    b.classList.toggle('off', !tvSync);
-  }
-}
-
-function toggleSync() {
-  tvSync = !tvSync;
-  localStorage.setItem('tvSync', tvSync ? 'on' : 'off');
-  if (!tvSync) {
-    tvSynced = false;
-    stopSyncClock();
-    if (audio) audio.play().catch(() => {});
-  }
-  setSyncUI();
-  return tvSync;
-}
-
-async function syncPoll() {
-  if (!tvSync || !SYNC_URL || !SYNC_KEY) return;
+async function sincronizar() {
+  // Sin red no se consulta: el service worker no guarda estas respuestas a propósito.
+  if (!navigator.onLine) { setConexion(false); return; }
+  let r;
   try {
-    const res = await fetch(`${SYNC_URL}/skondit/now-playing`, { headers: { 'X-Skondit-Key': SYNC_KEY } });
-    if (!res.ok) return;
-    const p = (await res.json()).nowPlaying;
-    if (!p) return;
-    if (p.updated_at && syncLast === p.updated_at) return;
-    syncLast = p.updated_at || Date.now();
-    tvSynced = true;
+    r = await Api.reproduccion();
+    fallosSync = 0;
+    setConexion(true);
+  } catch (e) {
+    if (e.status === 401 || e.status === 409) { onDesvinculada(); return; }
+    fallosSync++;
+    if (fallosSync >= 2) setConexion(false);
+    return;
+  }
+  if (!r) return;
 
-    // Nuevo beat desde el teléfono → reinicia el contador.
-    const newBeat = (p.beat_name || '').trim().toLowerCase();
-    if (newBeat !== syncBeat) {
-      syncBeat = newBeat;
-      syncShownPos = 0;
-    }
-    syncBasePos = p.position_sec || 0;
-    syncBaseTime = Date.now();
-    // Posición 0 o beat nuevo desde el teléfono → reinicia el contador.
-    if (syncBasePos <= 0) syncShownPos = 0;
-    if (syncBasePos > syncShownPos) syncShownPos = syncBasePos;
-    syncPlaying = !!p.playing;
-    syncDur = p.duration_sec || 0;
+  const primera = ultimoComando === null;
+  const nuevo = r.comando !== ultimoComando;
+  ultimoComando = r.comando;
+  if (!nuevo) return;
+  // Al abrir la TV no se obedece una orden de hace rato (alguien la dejó sonando ayer).
+  if (primera && Date.now() - Date.parse(r.updated_at) > 2 * 60 * 1000) return;
 
-    const applyPos = syncShownPos;
-    const timeEl = document.getElementById('player-time');
-    const timeText = fmtTime(applyPos) + ' / ' + fmtTime(syncDur);
-    if (typeof setTimeText === 'function') setTimeText(timeText);
-    else if (timeEl) timeEl.textContent = timeText;
-    if (typeof setProgress === 'function') {
-      const pct = syncDur > 0 ? (applyPos / syncDur) * 100 : 0;
-      setProgress(Math.min(100, Math.max(0, pct)));
-    }
-    syncBasePos = syncShownPos;
-    if (syncPlaying) startSyncClock();
-    else stopSyncClock();
-    const status = document.getElementById('playback-status');
-    if (status) {
-      if (p.target === 'app') {
-        status.textContent = p.playing ? 'REPRODUCIENDO EN EL TELÉFONO' : 'EN PAUSA · TELÉFONO';
-        status.className = p.playing ? 'phone' : 'paused';
-      } else {
-        status.textContent = p.playing ? 'SINCRONIZADO · TELÉFONO' : 'EN PAUSA · TELÉFONO';
-        status.className = p.playing ? 'playing' : 'paused';
-      }
-    }
-    if (typeof updateMiniPlayer === 'function') updateMiniPlayer();
-
-    const curIdx = (typeof focusedIndex !== 'undefined') ? focusedIndex : 0;
-    const cur = beats && beats[curIdx];
-    const target = (p.beat_name || '').trim().toLowerCase();
-    const idx = beats ? beats.findIndex((b) => b.name.toLowerCase() === target) : -1;
-    const targetBeat = idx >= 0 ? beats[idx] : null;
-    if (targetBeat && (!cur || cur.name.toLowerCase() !== target)) {
-      focusedIndex = idx;
-      if (typeof setPlayerBeat === 'function') setPlayerBeat(idx);
-      if (typeof showView === 'function') showView('player');
-    }
-    // La TV solo reproduce audio cuando el teléfono elige 'tv'.
-    // Con target 'app' el audio suena en el teléfono (evita doble reproducción).
-    const shouldPlayHere = p.target !== 'app';
-    const srcChanged = (targetBeat && typeof loadBeatAudio === 'function') ? loadBeatAudio(targetBeat) : false;
-    const a = audio;
-    if (a) {
-      if (shouldPlayHere && p.playing) {
-        // Sincroniza el audio con la posición publicada por el teléfono:
-        // si el teléfono reanuda donde se quedó, la TV hace seek ahí; si
-        // empezó de cero (posición 0), la TV reinicia.
-        const targetPos = syncShownPos;
-        const syncAudio = () => {
-          try {
-            if (Math.abs(a.currentTime - targetPos) > 1.5) a.currentTime = targetPos;
-          } catch (_) {}
-          if (a.paused) a.play().catch(() => {});
-        };
-        if (srcChanged) {
-          a.addEventListener('loadedmetadata', syncAudio, { once: true });
-        } else {
-          syncAudio();
-        }
-      } else if ((!shouldPlayHere || !p.playing) && !a.paused) {
-        a.pause();
-      }
-    }
-  } catch (_) {}
+  const beat = beatDeEstado(r);
+  if (!beat) return;
+  if (r.destino === 'tv') aplicarOrdenTv(beat, r);
+  else mostrarEspejo(beat, r);
 }
 
-function startSyncPolling() {
-  setSyncUI();
-  const b = document.getElementById('sync-toggle');
-  if (b) b.addEventListener('click', toggleSync);
-  setInterval(syncPoll, 2000);
+/** El beat de la orden: el de la biblioteca si está, o uno del catálogo (vista previa). */
+function beatDeEstado(r) {
+  if (!r.beat_id) return null;
+  return beats.find((b) => b.id === r.beat_id) || beatDeApi(r);
 }
 
-startSyncPolling();
+function aplicarOrdenTv(beat, r) {
+  detenerEspejo();
+  const cambio = !actual || actual.id !== beat.id || modo !== 'tv';
+  modo = 'tv';
+  setOrigen('📱 Controlado desde el teléfono');
+  if (cambio && currentView !== 'player') showView('player');
+  const desde = SkLogic.posicionEstimada(r, Date.now());
+  if (r.playing) {
+    playBeat(beat, { desde, volumen: r.volumen }).then(() => setTimeout(reportar, 300));
+  } else {
+    setPlayerBeat(beat);
+    loadBeatAudio(beat);
+    if (audio) {
+      audio.volume = Math.min(1, Math.max(0, (r.volumen == null ? 100 : r.volumen) / 100));
+      audio.pause();
+      try { if (Math.abs(audio.currentTime - desde) > 1.5) audio.currentTime = desde; } catch (_) {}
+    }
+    updatePlaybackUI();
+    setTimeout(reportar, 300);
+  }
+  if (cambio) toast(`▶ ${beat.name} · desde el teléfono`);
+}
+
+function mostrarEspejo(beat, r) {
+  if (modo === 'tv' && audio && !audio.paused) audio.pause();
+  // Si en la TV suena otra cosa que eligió el usuario aquí, el espejo no la interrumpe.
+  if (modo === 'local' && isPlaying) return;
+  modo = 'espejo';
+  estadoEspejo = r;
+  if (audio && !audio.paused) audio.pause();
+  setPlayerBeat(beat);
+  setOrigen('📱 Sonando en el teléfono');
+  updatePlaybackUI();
+  pintarEspejo();
+  if (!relojEspejo) relojEspejo = setInterval(pintarEspejo, 250);
+}
+
+function pintarEspejo() {
+  if (modo !== 'espejo' || !estadoEspejo) { detenerEspejo(); return; }
+  const pos = posicionEspejo();
+  const dur = estadoEspejo.duration_sec || 0;
+  setTimeText(fmt(pos) + ' / ' + fmt(dur));
+  setProgress(dur > 0 ? (pos / dur) * 100 : 0);
+}
+
+const posicionEspejo = () => SkLogic.posicionEstimada(estadoEspejo, Date.now());
+
+function detenerEspejo() {
+  clearInterval(relojEspejo);
+  relojEspejo = null;
+}
+
+/** La TV avisa al teléfono dónde va (solo cuando el teléfono la está usando). */
+async function reportar() {
+  if (modo !== 'tv' || !audio || modoDemo || !navigator.onLine) return;
+  try {
+    await Api.reportar(audio.currentTime, !audio.paused);
+  } catch (e) {
+    if (e.status === 401 || e.status === 409) onDesvinculada();
+  }
+}

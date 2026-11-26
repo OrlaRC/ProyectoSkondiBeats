@@ -1,66 +1,112 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es-MX">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=1920, height=1080">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://*.supabase.co https://*.vercel.app http://localhost:3000 http://127.0.0.1:3000; media-src 'self' https://*.supabase.co; img-src 'self' https://*.supabase.co data:; script-src 'self'; style-src 'self' 'unsafe-inline';">
-  <link rel="manifest" href="manifest.json">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.vercel.app http://localhost:3000 http://127.0.0.1:3000 https://*.supabase.co; media-src 'self' https://*.supabase.co blob:; img-src 'self' https://*.supabase.co data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'">
+  <meta name="description" content="SkonditBeats TV: tu biblioteca de beats en la pantalla grande, controlada desde la app móvil.">
   <meta name="theme-color" content="#0B0B0B">
+  <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SkonditTV">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>SkonditBeats TV</title>
   <link rel="stylesheet" href="css/tv.css">
 </head>
 <body>
-  <video id="bg-video" muted loop playsinline autoplay preload="auto" data-src=""></video>
+  <video id="bg-video" muted loop playsinline preload="none" data-src="" aria-hidden="true"></video>
   <div id="bg-overlay"></div>
+
   <div id="app">
     <header id="header">
-      <div class="logo">SkonditBeats</div>
+      <div class="logo"><img src="icons/icon-192.png" alt="" class="logo-img">SkonditBeats <span class="logo-tv">TV</span></div>
       <div id="status-info">
-        <button id="sync-toggle" class="sync-btn on">Sync: ON</button>
+        <span id="tv-cuenta" class="chip hidden"></span>
+        <button id="btn-instalar" class="chip accion hidden" type="button">⬇ Instalar</button>
+        <button id="btn-pantalla" class="chip accion" type="button" title="Pantalla completa (F)">⛶</button>
         <span id="date"></span>
         <span id="clock">--:--</span>
-        <span id="connection-status" class="status-dot disconnected"></span>
+        <span id="connection-status" class="status-dot" title="Conexión con el servidor"></span>
       </div>
     </header>
+
+    <div id="banner-offline" class="banner hidden" role="status">Sin conexión: se muestra tu biblioteca guardada. Los cambios del teléfono llegarán al volver la red.</div>
+    <div id="banner-update" class="banner info hidden" role="status">Hay una versión nueva de SkonditBeats TV. <button id="btn-actualizar" type="button">Actualizar ahora</button></div>
+
     <main id="main-content">
-      <aside id="sidebar">
-        <nav>
-          <button class="nav-item active" data-view="library">Biblioteca</button>
-          <button class="nav-item" data-view="player">Reproductor</button>
-        </nav>
-      </aside>
+      <nav id="sidebar" aria-label="Secciones">
+        <button class="nav-item active" data-view="library" type="button"><span class="ico">▦</span><span class="txt">Biblioteca</span></button>
+        <button class="nav-item" data-view="player" type="button"><span class="ico">▶</span><span class="txt">Reproductor</span></button>
+        <button class="nav-item" data-view="device" type="button"><span class="ico">⚙</span><span class="txt">Dispositivo</span></button>
+      </nav>
+
       <section id="content">
-        <div id="library-view">
-          <div id="library-carousel"></div>
-          <p id="library-count">Tienes 0 beats</p>
+        <div id="library-view" class="vista">
+          <div id="library-carousel" class="as-grid" tabindex="-1"></div>
+          <p id="library-count">Cargando tu biblioteca…</p>
         </div>
-        <div id="player-view" class="hidden">
-          <div id="player-topbar">
-            <button id="btn-back" class="back-btn">← Volver</button>
-          </div>
+
+        <div id="player-view" class="vista hidden">
           <div id="player-body">
             <div id="album-art">
               <img id="album-img" src="" alt="Portada">
               <div id="album-fallback" class="hidden"></div>
             </div>
             <div id="player-info">
+              <p id="player-origen" class="origen hidden"></p>
               <h1 id="player-title">Selecciona un beat</h1>
               <p id="player-details"></p>
               <div id="playback-controls">
-                <button class="control-btn" id="btn-prev">⏮</button>
-                <button class="control-btn primary" id="btn-toggle"><span id="playback-icon">▶</span></button>
-                <button class="control-btn" id="btn-next">⏭</button>
+                <button class="control-btn" id="btn-prev" type="button" aria-label="Anterior">⏮</button>
+                <button class="control-btn primary" id="btn-toggle" type="button" aria-label="Reproducir o pausar"><span id="playback-icon">▶</span></button>
+                <button class="control-btn" id="btn-next" type="button" aria-label="Siguiente">⏭</button>
               </div>
               <div id="progress-bar"><div id="progress-fill"></div></div>
               <p id="player-time">0:00 / 0:00</p>
               <p id="playback-status" class="paused">PAUSADO</p>
-              <p class="hint"><kbd>Flechas</kbd> mover · <kbd>Enter</kbd> reproducir · <kbd>Espacio</kbd> play/pausa · <kbd>N</kbd> siguiente · <kbd>V</kbd> cambiar vista · <kbd>S</kbd> sync · <kbd>Esc</kbd> volver</p>
+              <p class="hint"><kbd>Flechas</kbd> mover · <kbd>OK</kbd> reproducir · <kbd>Espacio</kbd> play/pausa · <kbd>N</kbd> siguiente · <kbd>F</kbd> pantalla completa · <kbd>Esc</kbd> volver · también con control de videojuego</p>
             </div>
+          </div>
+        </div>
+
+
+        <div id="device-view" class="vista hidden">
+          <div class="panel-device">
+            <section>
+              <h3>Capacidades y permisos de este dispositivo</h3>
+              <div class="tabla-scroll">
+                <table id="tabla-capacidades">
+                  <thead><tr><th>Capacidad</th><th>Uso en la TV</th><th>Estado</th><th></th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+            <section>
+              <h3>Sin conexión</h3>
+              <p id="almacenamiento" class="nota">Calculando espacio…</p>
+              <div class="fila-botones">
+                <button id="btn-descargar" class="boton" type="button">Guardar mi biblioteca para escuchar sin conexión</button>
+                <button id="btn-borrar-descargas" class="boton secundario" type="button">Borrar audio guardado</button>
+              </div>
+              <p id="descarga-estado" class="nota"></p>
+            </section>
+            <section>
+              <h3>Cuenta</h3>
+              <p id="cuenta-texto" class="nota"></p>
+              <div class="fila-botones">
+                <button id="btn-olvidar" class="boton secundario" type="button">Desvincular esta TV</button>
+              </div>
+            </section>
           </div>
         </div>
       </section>
     </main>
-    <div id="mini-player" class="hidden">
+
+    <div id="mini-player" class="hidden" role="button" tabindex="-1" aria-label="Abrir reproductor">
       <div class="mini-info">
         <span id="mini-title">—</span>
         <span id="mini-time">0:00</span>
@@ -68,15 +114,46 @@
       <div id="mini-progress"><div id="mini-fill"></div></div>
     </div>
   </div>
+
+  <!-- Emparejamiento con la app móvil -->
+  <div id="pairing" class="overlay hidden" role="dialog" aria-labelledby="pairing-titulo">
+    <div class="pairing-caja">
+      <div class="pairing-qr">
+        <div id="pairing-qr-svg" class="qr"></div>
+        <p class="codigo" id="pairing-codigo">--- ---</p>
+        <p class="nota" id="pairing-expira"></p>
+      </div>
+      <div class="pairing-pasos">
+        <h2 id="pairing-titulo">Vincula esta TV con tu cuenta</h2>
+        <ol>
+          <li>Abre <b>SkonditBeats</b> en tu celular e inicia sesión.</li>
+          <li>Ve a <b>Perfil → Smart TV → Vincular TV</b>.</li>
+          <li>Escanea este código o escribe los 6 dígitos.</li>
+        </ol>
+        <p class="nota">La TV no recibe tu contraseña ni tu sesión: solo podrá mostrar tu biblioteca y seguir al teléfono. Puedes desvincularla desde la app cuando quieras.</p>
+        <p id="pairing-error" class="error"></p>
+        <button id="btn-demo" class="boton secundario" type="button">Probar sin cuenta (beats de demostración)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Los navegadores no dejan sonar audio sin una interacción previa -->
+  <div id="unlock-audio" class="overlay small hidden" role="dialog">
+    <div class="unlock-caja">
+      <p>El teléfono quiere reproducir <b id="unlock-beat"></b> en esta TV.</p>
+      <button id="btn-unlock" class="boton" type="button">Pulsa OK para activar el sonido</button>
+    </div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
   <script src="js/config.js"></script>
+  <script src="js/logic.js"></script>
   <script src="js/api.js"></script>
-  <script src="js/dpad.js"></script>
-  <script src="js/sync.js"></script>
   <script src="js/app.js"></script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(console.error);
-    }
-  </script>
+  <script src="js/sync.js"></script>
+  <script src="js/pairing.js"></script>
+  <script src="js/devices.js"></script>
+  <script src="js/pwa.js"></script>
 </body>
 </html>
