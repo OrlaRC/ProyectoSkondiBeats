@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "echo Sin dependencias",
+  "buildCommand": "echo La Smart TV no necesita compilacion",
+  "outputDirectory": "smart_tv_pwa"
+}
